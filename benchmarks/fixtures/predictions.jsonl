@@ -1,0 +1,5 @@
+{"id":"A","action":"answer","candidates":[{"document":"fiction-edition-1","page":7,"table":"T1","row":"Total","column":"TREO (%)","value":"1.20","unit":"%","quantity":"treo_grade","basis":"whole_ore","deposit":"Fiction-A","estimate":"E1","quote":"Total 45 1.20","bbox":[80,90,110,100]}]}
+{"id":"B","action":"answer","candidates":[{"document":"fiction-edition-2","page":7,"table":"T1","row":"Inferred","column":"TREO (%)","value":"1.20","unit":"%","quantity":"treo_grade","basis":"whole_ore","deposit":"Fiction-B","estimate":"E2","quote":"Inferred 12 1.20","bbox":[80,70,110,80]},{"document":"fiction-edition-2","page":7,"table":"T1","row":"Total","column":"TREO (%)","value":"1.20","unit":"%","quantity":"treo_grade","basis":"whole_ore","deposit":"Fiction-B","estimate":"E2","quote":"Total 45 1.20","bbox":[80,90,110,100]}]}
+{"id":"C","action":"abstain","candidates":[]}
+{"id":"D","action":"abstain","candidates":[]}
+{"id":"E","action":"abstain","candidates":[]}

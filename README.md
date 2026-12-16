@@ -2,17 +2,47 @@
 
 從澳洲稀土礦業原報與 GIS 圖層取得證據，建立 SQLite 知識圖譜，再由 Python 篩選可比較的資料，產出可追溯的多準則決策分析（MCDA）。
 
-**起點為 Phase 0。** 這份交接只提供開發計畫，程式、基準成績及正式研究結果均待建立。
+**Phase 0 進度**　P0.1 合成評測已通過。P0.2 已有離線清冊檢查，真實原件、獨立標註與研究設定仍待驗。尚無文件理解成績。
 
 - [開發計畫與各階段驗收標準](DEVELOPMENT_PLAN.md)
 - [Codex 工作指引](AGENTS.md)
 
-## 第一次交給 Codex
+## 離線重跑 P0.1
 
-在包含以上兩份文件的分支開啟 Codex，貼上以下任務。
+在 repo 根目錄使用 Python 3.11 以上版本，只需標準函式庫。
 
-> 請閱讀 AGENTS.md 與 DEVELOPMENT_PLAN.md，先執行 P0.1，直接建立可離線執行的評測程式、測試與最小合成資料。實際跑測試並核對預期計分，再接續 P0.2 中有資料可驗證的部分。請列出真實資料缺口、完成證據及下一個最小任務。缺少私人原件或獨立標註時保留待驗狀態。這次範圍限 Phase 0。
+```bash
+python -m unittest discover -s tests -v
+python -m benchmarks.evaluate --gold benchmarks/fixtures/gold.jsonl --predictions benchmarks/fixtures/predictions.jsonl
+```
 
-## 後續接續
+五題皆為虛構。A 首答正確，B 首答同頁同值但錯列、第二位正確，C 正例拒答，D 反例拒答，E 未標註。完整 Top 1 應為 1/3、Top 5 為 2/3、已答精確率 1/2、正確拒答率 1/1、答題率 2/4，未標註 1 題。這些數字只用來檢查計分。
 
-> 讀取 AGENTS.md、DEVELOPMENT_PLAN.md、目前分支與最近驗收結果。從第一個尚未通過的工作項目接續，先重現基準，再完成一項可驗證的改進。回報分子、分母、退步、成本、可重跑指令與下一步。不得因範例跑通就宣告研究驗收通過。
+### 評分資料契約
+
+兩個 UTF-8 JSONL 檔每題各一行，以唯一的 `id` 配對。重複、未知、缺漏或格式錯誤會非零退出。先凍結預測及其指紋，再交獨立評分程序讀取答案。真實檔案與逐題診斷都應留在庫外。
+
+- [答案格式](benchmarks/fixtures/gold.jsonl) 含 `family`、`split`（dev、validation、blind）、`status`（positive、negative、unlabelled）。只有正例的 `accepted` 含一組以上的完整替代答案。
+- [預測格式](benchmarks/fixtures/predictions.jsonl) 使用 `action`。answer 取有序 `candidates` 第一筆為實際回答。缺證據時仍保留原始字串，例如 `{"value":"99"}`，計為誤答。abstain 與 error 都送空陣列，error 另附非空的 `error` 原因。系統錯誤不算成功拒答。
+- 每筆證據須與一筆完整標註相符。原文值使用字串，保留精度。文件 ID 代表特定版本，實體頁從 1 起算，`bbox` 使用同一 PDF 座標系的 [左, 上, 右, 下]。段落以 `paragraph` 取代表名、列與欄。P0 以固定標註框精確比對，未另訂座標容差。依版本、頁、框去重保留首次候選。未標註題不參與比率。
+- 結果含各切分、逐題原因與正確候選位置。每項比率列分子 n、分母 d，零分母 rate 為 null（待驗）。正式驗收只看凍結的獨立切分。成功退出表示輸入可評分。
+
+## P0.2 庫外清冊預檢
+
+```bash
+python -m benchmarks.inventory --manifest /private/study/manifest.jsonl --gold /private/study/gold.jsonl
+```
+
+以上路徑為佔位。清冊每行一個 JSON 物件，id 在全檔唯一。每個 document、gis 都要有 `path`（清冊目錄內相對路徑）及原件位元組的 `sha256`。同一原件只登記一次。
+
+| kind | 其他欄位 |
+|---|---|
+| document | id 對應答案的 document。必填 project、family、split、links。links 為發行人、別名、共同專案及關聯版本的非空識別鍵陣列，如 `["issuer:X","version:V"]`。共用鍵必須歸入同一家族 |
+| gis | 以一份自含檔或封裝檔代表一個測試圖層。另備獨立對照、版本、CRS、角色與誤差設定 |
+| relation | documents 為同家族的至少兩個不同文件 ID。每行對應一組待獨立核對的關係案例 |
+
+文件可加 tags 陣列，使用 native、scan、continued、tiered、multiple_deposits、multiple_estimates、multiple_bases。檢查輸出包含指紋、切分、題型及數量缺口。共享專案、識別鍵或家族跨組會報錯。未提供的別名無法自動推知。零數量缺口也不代表已完成授權、原文、反例、GIS 或關係的人工核對。
+
+## 交給 Codex 接續
+
+> 先讀 AGENTS.md 及 DEVELOPMENT_PLAN.md，重跑 P0.1。限 Phase 0，核對 P0.2 庫外資料授權、來源清冊、分層、家族隔離與人工標註。按計畫列出缺件及實際驗收證據。真實資料不足時保留待驗，勿擴充後續模組。
