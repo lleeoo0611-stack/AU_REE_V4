@@ -9,7 +9,7 @@
 
 ## 離線重跑 P0.1
 
-在 repo 根目錄使用 Python 3.11 以上版本，只需標準函式庫。
+在 repo 根目錄使用 Python 3.11 以上版本。合成評分器只需標準函式庫。Linux 上的搜尋隔離測試另需系統的 libseccomp.so.2 與 /proc。
 
 ```bash
 python -m unittest discover -s tests -v
@@ -47,6 +47,12 @@ python -m benchmarks.inventory --manifest /private/study/manifest.jsonl --gold /
 另可附加 `--history /private/study/history.jsonl`。每行含唯一 id、歷史清冊來源的 sha256 及由庫外程序產生的非空 links，如 `["family:F","project:P","issuer:X","sha256:…"]`。以完全相同的識別鍵比對，按家族去重。缺歷史清冊回傳 missing，命中回傳 overlap，no_key_match 只代表所提供鍵未命中。blind_without_match 不能單獨證明盲測獨立。重複的文件組合即使順序相反也只允許登記一次。
 
 所有階段自動檢查。原件不足、衝突或驗證不完整時隔離並記錄理由。不得要求人工核對或文件確認。
+
+### 搜尋程序隔離
+
+`benchmarks.isolation.seal_worker()` 僅用於獨立、單執行緒的 Linux 評測子程序，限制不可撤銷。父程序用全新直譯器啟動子程序，只保留標準輸入、輸出和錯誤三條管線，清除不需要的環境變數並關閉繼承的檔案。先匯入受信任的程式與函式庫，安裝限制後才從管線讀取核准的問題、文件及記憶體索引。禁止預載答案。子程序無法開啟新檔、建立網路連線或啟動其他程序。限制失敗時停止該次評測，禁止改用未隔離的程序。
+
+這項限制只涵蓋啟用後的搜尋。父程序、原件解析、索引建立及評分各有自己的信任邊界。必須另驗證輸入清單、標註不可見、輸出指紋與未見家族，才可認列正式盲測。非 Linux 平台跳過隔離測試時按待驗處理。
 
 ## 交給 Codex 接續
 
