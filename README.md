@@ -2,7 +2,7 @@
 
 從澳洲稀土礦業原報與 GIS 圖層取得證據，建立 SQLite 知識圖譜，再由 Python 篩選可比較的資料，產出可追溯的多準則決策分析（MCDA）。
 
-**Phase 0 進度**　P0.1 合成評測已通過。P0.2 已有離線清冊檢查，真實原件、獨立標註與研究設定仍待驗。尚無文件理解成績。
+**Phase 0 進度**　P0.1 合成評測已通過。P0.2 的庫外快照已執行自動預檢。獨立盲測家族、原件證據與必要題型仍不足，尚無 V4 文件理解成績。
 
 - [開發計畫與各階段驗收標準](DEVELOPMENT_PLAN.md)
 - [Codex 工作指引](AGENTS.md)
@@ -41,8 +41,12 @@ python -m benchmarks.inventory --manifest /private/study/manifest.jsonl --gold /
 | gis | 以一份自含檔或封裝檔代表一個測試圖層。另備獨立對照、版本、CRS、角色與誤差設定 |
 | relation | documents 為同家族的至少兩個不同文件 ID。每行對應一組待獨立核對的關係案例 |
 
-文件可加 tags 陣列，使用 native、scan、continued、tiered、multiple_deposits、multiple_estimates、multiple_bases。檢查輸出包含指紋、切分、題型及數量缺口。共享專案、識別鍵或家族跨組會報錯。未提供的別名無法自動推知。零數量缺口也不代表已完成授權、原文、反例、GIS 或關係的人工核對。
+文件可加 tags 陣列，使用 native、scan、continued、tiered、multiple_deposits、multiple_estimates、multiple_bases。檢查輸出包含指紋、切分、題型及數量缺口。共享專案、識別鍵或家族跨組會報錯。未提供的別名無法自動推知。零數量缺口也不代表已完成授權、原文、反例、GIS 或關係的自動核驗。
+
+另可附加 `--history /private/study/history.jsonl`。每行含唯一 id、歷史清冊來源的 sha256 及由庫外程序產生的非空 links，如 `["family:F","project:P","issuer:X","sha256:…"]`。以完全相同的識別鍵比對，按家族去重。缺歷史清冊回傳 missing，命中回傳 overlap，no_key_match 只代表所提供鍵未命中。blind_without_match 不能單獨證明盲測獨立。重複的文件組合即使順序相反也只允許登記一次。
+
+所有階段自動檢查。原件不足、衝突或驗證不完整時隔離並記錄理由。不得要求人工核對或文件確認。
 
 ## 交給 Codex 接續
 
-> 先讀 AGENTS.md 及 DEVELOPMENT_PLAN.md，重跑 P0.1。限 Phase 0，核對 P0.2 庫外資料授權、來源清冊、分層、家族隔離與人工標註。按計畫列出缺件及實際驗收證據。真實資料不足時保留待驗，勿擴充後續模組。
+> 先讀 AGENTS.md 及 DEVELOPMENT_PLAN.md，重跑 P0.1。限 Phase 0，核對 P0.2 庫外資料授權、來源清冊、分層、家族隔離與獨立自動標註。按計畫列出缺件及實際驗收證據。真實資料不足時保留待驗，勿擴充後續模組。最後列出下輪開發事項和驗收條件。

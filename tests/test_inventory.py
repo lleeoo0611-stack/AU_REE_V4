@@ -83,3 +83,34 @@ class Inventory(unittest.TestCase):
         self.items[0]["split"] = "validation"
         with self.assertRaisesRegex(ValueError, "split"):
             self.check()
+
+    def test_exposure_is_not_an_internal_split_collision(self):
+        self.items[0]["split"] = self.gold[0]["split"] = "blind"
+        self.assertEqual(self.check()["history"]["status"], "missing")
+        for key in ["family:family-A", "issuer-0", "project:project-0",
+                    "sha256:" + self.items[0]["sha256"]]:
+            with self.subTest(key=key):
+                history = [dict(id="source", links=[key], sha256="a"*64)]
+                info = audit(self.items, self.gold, self.root, history)["history"]
+                self.assertEqual(info["matched_families"]["blind"], 1)
+                self.assertEqual(info["blind_without_match"], 0)
+                self.assertEqual(info["status"], "overlap")
+
+    def test_history_no_match_is_limited_to_supplied_keys(self):
+        self.items[0]["split"] = self.gold[0]["split"] = "blind"
+        history = [dict(id="s", links=["issuer-9"], sha256="1"*64)]
+        info = audit(self.items, self.gold, self.root, history)["history"]
+        self.assertEqual(info["status"], "no_key_match")
+        self.assertEqual(info["blind_without_match"], 1)
+        for invalid in [[], [dict(id="s", links=["issuer-9"])], history*2,
+                        [dict(history[0], links=[])]]:
+            with self.assertRaises(ValueError):
+                audit(self.items, self.gold, self.root, invalid)
+
+    def test_relation_count_does_not_reward_reversed_duplicates(self):
+        self.items[1]["family"] = self.gold[1]["family"] = self.gold[0]["family"]
+        keys = [x["id"] for x in self.items[:2]]
+        self.items.extend([dict(id="r1", kind="relation", documents=keys),
+                           dict(id="r2", kind="relation", documents=keys[::-1])])
+        with self.assertRaisesRegex(ValueError, "duplicate relation"):
+            self.check()
