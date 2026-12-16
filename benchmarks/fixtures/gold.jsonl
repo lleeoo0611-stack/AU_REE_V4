@@ -1,0 +1,5 @@
+{"id":"A","family":"family-A","split":"dev","status":"positive","accepted":[{"document":"fiction-edition-1","page":7,"table":"T1","row":"Total","column":"TREO (%)","value":"1.20","unit":"%","quantity":"treo_grade","basis":"whole_ore","deposit":"Fiction-A","estimate":"E1","quote":"Total 45 1.20","bbox":[80,90,110,100]}]}
+{"id":"B","family":"family-B","split":"dev","status":"positive","accepted":[{"document":"fiction-edition-2","page":7,"table":"T1","row":"Total","column":"TREO (%)","value":"1.20","unit":"%","quantity":"treo_grade","basis":"whole_ore","deposit":"Fiction-B","estimate":"E2","quote":"Total 45 1.20","bbox":[80,90,110,100]}]}
+{"id":"C","family":"family-C","split":"dev","status":"positive","accepted":[{"document":"fiction-edition-3","page":7,"table":"T1","row":"Total","column":"TREO (%)","value":"1.20","unit":"%","quantity":"treo_grade","basis":"whole_ore","deposit":"Fiction-C","estimate":"E3","quote":"Total 45 1.20","bbox":[80,90,110,100]}]}
+{"id":"D","family":"family-D","split":"dev","status":"negative","accepted":[]}
+{"id":"E","family":"family-E","split":"dev","status":"unlabelled","accepted":[]}

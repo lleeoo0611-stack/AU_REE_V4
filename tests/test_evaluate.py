@@ -1,0 +1,136 @@
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from benchmarks.evaluate import evaluate, read_rows
+
+FIXTURES = Path(__file__).resolve().parents[1] / "benchmarks" / "fixtures"
+
+
+class Evaluation(unittest.TestCase):
+    def setUp(self):
+        self.gold = read_rows(FIXTURES / "gold.jsonl")
+        self.pred = read_rows(FIXTURES / "predictions.jsonl")
+        self.first = self.pred[0]["candidates"][0]
+
+    def score(self):
+        return evaluate(self.gold, self.pred)
+
+    def test_fixed_example_and_diagnostics(self):
+        self.pred.reverse()
+        result = self.score()
+        for metric, n, d in [
+            ("top1", 1, 3), ("top5", 2, 3), ("precision", 1, 2),
+            ("correct_rejection", 1, 1), ("answer_rate", 2, 4),
+        ]:
+            self.assertEqual(result[metric], {"n": n, "d": d, "rate": n / d})
+        self.assertEqual(result["unlabelled"], 1)
+        self.assertIn("row", result["details"]["B"]["mismatch"])
+        self.assertEqual(result["details"]["B"]["rank"], 2)
+        self.assertEqual(result["details"]["C"]["reason"], "abstain")
+
+    def test_each_field_matters(self):
+        for field, wrong in (("unit", "ppm"), ("estimate", "older"), ("value", "1.2"),
+                             ("basis", "concentrate"), ("row", "Measured"), ("page", 8)):
+            with self.subTest(field=field):
+                self.pred[0]["candidates"] = [dict(self.first, **{field: wrong})]
+                self.assertEqual(self.score()["top1"]["n"], 0)
+
+    def test_no_splicing_and_alternative_answer(self):
+        other = dict(self.first, document="alternate", page=8)
+        self.gold[0]["accepted"].append(other)
+        self.pred[0]["candidates"] = [dict(other, page=7), dict(self.first, page=8)]
+        self.assertEqual(self.score()["top5"]["n"], 1)
+        self.pred[0]["candidates"].insert(0, other)
+        self.assertEqual(self.score()["top1"]["n"], 1)
+
+    def test_unsupported_answer_is_a_false_positive(self):
+        self.pred[3].update(action="answer", candidates=[{"value": "99"}])
+        result = self.score()
+        self.assertEqual(result["precision"], {"n": 1, "d": 3, "rate": 1 / 3})
+        self.assertEqual(result["correct_rejection"]["n"], 0)
+        self.pred[0]["candidates"] = [{"value": "1.20"}]
+        self.assertEqual(self.score()["top1"]["n"], 0)
+
+    def test_error_is_neither_rejection_nor_hit(self):
+        for i in [0, 3]:
+            self.pred[i].update(action="error", error="timeout", candidates=[])
+        result = self.score()
+        self.assertEqual(result["errors"], 2)
+        self.assertEqual(result["correct_rejection"]["n"], 0)
+        self.assertEqual(result["top1"]["d"], 3)
+        self.assertEqual(result["top1"]["n"], 0)
+
+    def test_unlabelled_and_empty_denominators(self):
+        self.gold, self.pred = self.gold[-1:], self.pred[-1:]
+        self.pred[0].update(action="answer", candidates=[{"value": "0"}])
+        result = self.score()
+        for key in ("precision", "correct_rejection", "top1", "top5", "answer_rate"):
+            self.assertEqual(result[key], {"n": 0, "d": 0, "rate": None})
+
+    def test_family_and_document_leakage(self):
+        self.gold[1]["split"] = "blind"
+        self.gold[1]["family"] = self.gold[0]["family"]
+        with self.assertRaisesRegex(ValueError, "family"):
+            self.score()
+        self.gold[1]["family"] = "other"
+        self.gold[1]["accepted"][0]["document"] = self.first["document"]
+        with self.assertRaisesRegex(ValueError, "document"):
+            self.score()
+
+    def test_id_contract(self):
+        for gold, pred, error in [
+            ([], [], "empty"), (self.gold * 2, self.pred, "duplicate"),
+            (self.gold, self.pred * 2, "duplicate"), (self.gold, self.pred[:-1], "missing"),
+            (self.gold[:-1], self.pred, "unknown")
+        ]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                evaluate(gold, pred)
+
+    def test_reject_contradictory_inputs(self):
+        for change in ({"action": "abstain"}, {"action": "unknown"},
+                       {"candidates": []}, {"answer": 2}, {"candidates": [None]}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                evaluate(self.gold, [dict(self.pred[0], **change), *self.pred[1:]])
+        del self.gold[0]["accepted"][0]["unit"]
+        with self.assertRaisesRegex(ValueError, "unit"):
+            self.score()
+
+    def test_cli_nonzero_and_line_number(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = Path(d) / "bad.jsonl"
+            bad.write_text('{}\n{broken')
+            run = subprocess.run([sys.executable, "-m", "benchmarks.evaluate", "--gold",
+                                  str(FIXTURES / "gold.jsonl"), "--predictions", str(bad)],
+                                 capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn("bad.jsonl:2", run.stderr)
+            self.assertNotIn("Traceback", run.stderr)
+
+    def test_top_five_cutoff_and_duplicate_positions(self):
+        misses = [dict(self.first, page=p) for p in range(1, 6)]
+        self.pred[0]["candidates"] = misses + [self.first]
+        self.assertEqual(self.score()["details"]["A"]["rank"], 6)
+        self.assertEqual(self.score()["top5"]["n"], 1)
+        self.pred[0]["candidates"] = [misses[0]] * 6 + misses[1:4] + [self.first]
+        self.assertEqual(self.score()["details"]["A"]["rank"], 5)
+        self.assertEqual(self.score()["top5"]["n"], 2)
+
+    def test_paragraph_and_split_reporting(self):
+        for item in (self.first, self.gold[0]["accepted"][0]):
+            for name in ("table", "row", "column"):
+                del item[name]
+            item["paragraph"] = "paragraph-3"
+        self.gold[0]["split"] = "blind"
+        self.assertEqual(self.score()["by_split"]["blind"]["top1"]["n"], 1)
+        self.first["paragraph"] = "paragraph-4"
+        self.assertEqual(self.score()["by_split"]["blind"]["top1"]["n"], 0)
+
+    def test_json_duplicate_key_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "duplicate.jsonl"
+            path.write_text('{"id":"A","id":"B"}')
+            with self.assertRaisesRegex(ValueError, "duplicate key"):
+                read_rows(path)
