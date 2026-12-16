@@ -18,6 +18,20 @@ class Evaluation(unittest.TestCase):
     def score(self):
         return evaluate(self.gold, self.pred)
 
+    def test_parent_header_does_not_identify_the_treo_column(self):
+        # Equal literals isolate the header error from value and unit errors.
+        ref = self.gold[0]["accepted"][0]
+        ref.update(column="TREO_(Total)", quote="Total 45 1.20 1.20")
+        for column in ("TREO", "TREO_(- CeO2)", "TREO_(Total)"):
+            with self.subTest(column=column):
+                self.first.update(ref, column=column)
+                result = self.score()
+                if column == ref["column"]:
+                    self.assertEqual(result["details"]["A"]["rank"], 1)
+                else:
+                    self.assertIsNone(result["details"]["A"]["rank"])
+                    self.assertEqual(result["details"]["A"]["mismatch"], ["column"])
+
     def test_fixed_example_and_diagnostics(self):
         self.pred.reverse()
         result = self.score()
