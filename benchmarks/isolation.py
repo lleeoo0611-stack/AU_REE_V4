@@ -1,4 +1,4 @@
-"""Linux-only restriction for a dedicated, single-threaded offline ranking worker.
+"""Linux-only restriction for a dedicated, single-threaded offline evaluation worker.
 
 Install after importing trusted code and before reading the first task. This is
 irreversible. The parent supplies only approved input through stdin. Never load
@@ -6,8 +6,11 @@ labels, paths to labels or credentials into the child before installing the filt
 """
 import ctypes
 import errno
+import hashlib
+import json
 import os
 import stat
+import struct
 import sys
 
 
@@ -59,3 +62,32 @@ def seal_worker():
             raise RuntimeError(f"seccomp_load failed ({rc})")
     finally:
         lib.seccomp_release(ctx)
+
+
+def _packet(stream, limit, *, allow_eof=False):
+    prefix = stream.read(8)
+    if not prefix and allow_eof:
+        return None
+    if len(prefix) != 8:
+        raise ValueError("missing or incomplete frame length")
+    size, = struct.unpack("<Q", prefix)
+    if not 0 < size <= limit:
+        raise ValueError("invalid frame length")
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError("incomplete input")
+    return data
+
+
+def serve_documents(process):
+    """Seal before input. Each callback parses, indexes and ranks one raw document."""
+    seal_worker()
+    print("SEALED", flush=True)
+    stream = sys.stdin.buffer
+    while (raw := _packet(stream, 1024 * 1024, allow_eof=True)) is not None:
+        header = json.loads(raw)
+        body = _packet(stream, 128 * 1024 * 1024)
+        if not isinstance(header, dict) or hashlib.sha256(body).hexdigest() != header.get("sha256"):
+            raise ValueError("document digest mismatch")
+        result = process(header, body)
+        print(json.dumps(result, sort_keys=True, allow_nan=False), flush=True)
