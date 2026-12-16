@@ -32,6 +32,36 @@ class Evaluation(unittest.TestCase):
                     self.assertIsNone(result["details"]["A"]["rank"])
                     self.assertEqual(result["details"]["A"]["mismatch"], ["column"])
 
+    def test_continuation_needs_the_previous_page_and_full_header_path(self):
+        ref = self.gold[0]["accepted"][0]
+        parent = dict(page=2, bbox=[10, 10, 60, 18], text="Whole ore")
+        child = dict(page=2, bbox=[10, 20, 35, 28], text="TREO")
+        ref.update(page=3, context=[parent, child])
+        self.first.update(page=3)
+        for context in (None, [child], [child, parent],
+                        [dict(parent, text="Heavy minerals"), child],
+                        [dict(parent, page=1), child]):
+            with self.subTest(context=context):
+                if context is not None:
+                    self.first["context"] = context
+                result = self.score()["details"]["A"]
+                self.assertIsNone(result["rank"])
+                self.assertIn("context", result["mismatch"])
+        self.first["context"] = [parent, child]
+        self.assertEqual(self.score()["details"]["A"]["rank"], 1)
+
+    def test_reference_context_must_be_local_and_locatable(self):
+        ref = self.gold[0]["accepted"][0]
+        ref["page"] = 3
+        anchor = dict(page=2, bbox=[1, 2, 3, 4], text="Grade")
+        for invalid in [[], [anchor, anchor], [dict(anchor, page=1)],
+                        [dict(anchor, page=True)], [dict(anchor, page=4)],
+                        [dict(anchor, bbox=[1, 2, 1, 3])], [dict(anchor, text=" ")],
+                        [dict(anchor, document="other")], [None]]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ref["context"] = invalid
+                self.score()
+
     def test_fixed_example_and_diagnostics(self):
         self.pred.reverse()
         result = self.score()

@@ -25,6 +25,7 @@ python -m benchmarks.evaluate --gold benchmarks/fixtures/gold.jsonl --prediction
 - [答案格式](benchmarks/fixtures/gold.jsonl) 含 `family`、`split`（dev、validation、blind）、`status`（positive、negative、unlabelled）。只有正例的 `accepted` 含一組以上的完整替代答案。
 - [預測格式](benchmarks/fixtures/predictions.jsonl) 使用 `action`。answer 取有序 `candidates` 第一筆為實際回答。缺證據時仍保留原始字串，例如 `{"value":"99"}`，計為誤答。abstain 與 error 都送空陣列，error 另附非空的 `error` 原因。系統錯誤不算成功拒答。
 - 每筆證據須與一筆完整標註相符。原文值使用字串，保留精度。文件 ID 代表特定版本，實體頁從 1 起算，`bbox` 使用同一 PDF 座標系的 [左, 上, 右, 下]。段落以 `paragraph` 取代表名、列與欄。P0 以固定標註框精確比對，未另訂座標容差。依版本、頁、框去重保留首次候選。未標註題不參與比率。
+- 需前頁標籤或多層表頭的案例，在證據中另附非空的 `context` 陣列。每項為同文件的 `{"page":2,"bbox":[10,20,30,40],"text":"Whole ore"}`，依父至子排列，座標不得重複。參考標註限數值所在頁或緊鄰前頁。評分逐項精確比對。舊單格案例仍使用原格式。表格僅由程式和 OCR 解析，禁止交給 LLM 讀表或審定。
 - 結果含各切分、逐題原因與正確候選位置。每項比率列分子 n、分母 d，零分母 rate 為 null（待驗）。正式驗收只看凍結的獨立切分。成功退出表示輸入可評分。
 
 ## P0.2 庫外清冊預檢

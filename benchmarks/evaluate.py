@@ -46,6 +46,34 @@ def index(rows, label):
     return result
 
 
+def valid_box(value):
+    return (isinstance(value, list) and len(value) == 4
+            and all(type(x) is int or (type(x) is float and math.isfinite(x)) for x in value)
+            and value[0] < value[2] and value[1] < value[3])
+
+
+def valid_context(anchors, page, reference):
+    """Ordered evidence in the same document, e.g. parent and child headers."""
+    if not isinstance(anchors, list) or not anchors:
+        return False
+    seen = set()
+    for anchor in anchors:
+        if not isinstance(anchor, dict) or set(anchor) != {"page", "bbox", "text"}:
+            return False
+        n = anchor["page"]
+        if (type(n) is not int or n < 1 or not valid_box(anchor["bbox"])
+                or not text(anchor["text"])):
+            return False
+        # A wrong but well-formed prediction must count as a miss.
+        if reference and (type(page) is not int or n not in (page - 1, page)):
+            return False
+        location = n, tuple(anchor["bbox"])
+        if location in seen:
+            return False
+        seen.add(location)
+    return True
+
+
 def evidence(item, key, *, reference):
     # Predictions may lack evidence. Keep these answers in the precision denominator.
     if not isinstance(item, dict) or not text(item.get("value")):
@@ -53,15 +81,16 @@ def evidence(item, key, *, reference):
     fields = TEXT | {"page", "bbox"} | (CELL if CELL.intersection(item) else {"paragraph"})
     if reference and fields - item.keys():
         raise ValueError(f"{key}: incomplete reference {sorted(fields - item.keys())}")
+    fields.add("context")
     for name, value in item.items():
         if name not in fields:
             raise ValueError(f"{key}: unknown evidence field {name}")
         if name == "page":
             ok = type(value) is int and value > 0
         elif name == "bbox":
-            ok = (isinstance(value, list) and len(value) == 4
-                  and all(type(x) is int or (type(x) is float and math.isfinite(x)) for x in value)
-                  and value[0] < value[2] and value[1] < value[3])
+            ok = valid_box(value)
+        elif name == "context":
+            ok = valid_context(value, item.get("page"), reference)
         else:
             ok = text(value)
         if not ok:
